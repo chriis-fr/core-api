@@ -69,11 +69,25 @@ class CoreServiceProvider extends ServiceProvider
             \Fleetbase\Http\Middleware\AuthenticateOnceWithBasicAuth::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \Fleetbase\Http\Middleware\LogApiRequests::class,
+            // A person's own token (a driver's, a customer's) acts only as that person.
+            \Fleetbase\Http\Middleware\GatePersonalAccessToken::class,
+            \Fleetbase\Http\Middleware\IdempotentRequest::class,
         ],
         'fleetbase.platform-api' => [
             \Fleetbase\Http\Middleware\ThrottleRequests::class,
             \Fleetbase\Http\Middleware\AuthenticatePlatformApiToken::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+        ],
+        // "fleetbase.api" that also accepts the platform token: for the routes an app
+        // calls before its user has signed in.
+        'fleetbase.api-or-platform' => [
+            \Fleetbase\Http\Middleware\ThrottleRequests::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Fleetbase\Http\Middleware\AuthenticateApiOrPlatformToken::class,
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \Fleetbase\Http\Middleware\LogApiRequests::class,
+            \Fleetbase\Http\Middleware\GatePersonalAccessToken::class,
+            \Fleetbase\Http\Middleware\IdempotentRequest::class,
         ],
     ];
 
@@ -101,8 +115,10 @@ class CoreServiceProvider extends ServiceProvider
         \Fleetbase\Console\Commands\PurgeScheduledTaskLogs::class,
         \Fleetbase\Console\Commands\PurgeOrphanedModelRecords::class,
         \Fleetbase\Console\Commands\DeleteUser::class,
+        \Fleetbase\Console\Commands\CreateFirstAdmin::class,
         \Fleetbase\Console\Commands\BackupDatabase::class,
         \Fleetbase\Console\Commands\TelemetryPing::class,
+        \Fleetbase\Console\Commands\CheckForUpdates::class,
         \Fleetbase\Console\Commands\RegisterHostedRoutingCommand::class,
         \Fleetbase\Console\Commands\SmsGuardMode::class,
         \Fleetbase\Console\Commands\SmsGuardPause::class,
@@ -136,6 +152,9 @@ class CoreServiceProvider extends ServiceProvider
      */
     public function register()
     {
+        // Apple pushes go to each device through the service its token belongs to (sandbox or production).
+        $this->app->bind(\NotificationChannels\Apn\ApnChannel::class, \Fleetbase\Notifications\Channels\ApnChannel::class);
+
         $this->mergeConfigFrom(__DIR__ . '/../../config/database.connections.php', 'database.connections');
         $this->mergeConfigFrom(__DIR__ . '/../../config/database.redis.php', 'database.redis');
         $this->mergeConfigFrom(__DIR__ . '/../../config/broadcasting.connections.php', 'broadcasting.connections');
@@ -233,6 +252,8 @@ class CoreServiceProvider extends ServiceProvider
             $schedule->command('model:prune', ['--model' => \Fleetbase\Models\OAuthState::class])->hourly();
             $schedule->command('oauth-server:prune')->daily();
             $schedule->command('telemetry:ping')->daily();
+            // Refreshes the administrator's update notice; reads a public manifest, sends nothing.
+            $schedule->command('updates:check')->daily();
             $schedule->job(new \Fleetbase\Jobs\MaterializeSchedulesJob())->dailyAt('01:00')->name('materialize-schedules')->withoutOverlapping();
             // Keep sandbox users/companies in sync with production so that
             // test-mode API key creation (and other sandbox operations) never
