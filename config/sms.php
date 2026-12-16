@@ -10,7 +10,8 @@ return [
     | messages. You may set this to any of the providers defined below.
     |
     | Supported: "twilio", "callpro", "vonage", "messagebird", "aws_sns",
-    |            "smpp", "custom_http", "termii"
+    |            "smpp", "custom_http", "termii", and any key an extension
+    |            registers with SmsService::registerProvider()
     |
     */
 
@@ -133,6 +134,10 @@ return [
                 'text' => '{{text}}',
                 'from' => '{{from}}',
             ],
+            // Where to read the result in the gateway's JSON response (dot notation).
+            'message_id_path' => env('CUSTOM_HTTP_SMS_MESSAGE_ID_PATH', 'message_id'),
+            'status_path'     => env('CUSTOM_HTTP_SMS_STATUS_PATH', 'status'),
+            'error_path'      => env('CUSTOM_HTTP_SMS_ERROR_PATH', 'error'),
         ],
     ],
 
